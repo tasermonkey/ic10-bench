@@ -1,0 +1,4 @@
+{
+	"dir": "ic10",
+	"extensions": ["../../../src/index.ts"]
+}

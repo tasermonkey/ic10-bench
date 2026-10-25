@@ -1,0 +1,54 @@
+{
+	"name": "@tasermonkey/ic10-bench-opext",
+	"version": "0.1.0",
+	"type": "module",
+	"description": "The tmz-opext mod's call instructions (tmsi, tmjc, tmjr) for IC10 Bench and ic10-lint: functions with a call stack in Stationeers IC10",
+	"license": "AGPL-3.0-or-later",
+	"keywords": [
+		"stationeers",
+		"ic10",
+		"ic10-bench",
+		"tmz-opext"
+	],
+	"homepage": "https://github.com/tasermonkey/ic10-bench/tree/main/packages/ic10-bench-opext#readme",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/tasermonkey/ic10-bench.git",
+		"directory": "packages/ic10-bench-opext"
+	},
+	"bugs": {
+		"url": "https://github.com/tasermonkey/ic10-bench/issues"
+	},
+	"exports": {
+		".": {
+			"source": "./src/index.ts",
+			"types": "./dist/src/index.d.ts",
+			"default": "./dist/src/index.js"
+		},
+		"./package.json": "./package.json"
+	},
+	"ic10Instructions": "./ic10-instructions.json",
+	"files": [
+		"dist",
+		"ic10-instructions.json"
+	],
+	"scripts": {
+		"test": "vitest run",
+		"test:watch": "vitest",
+		"typecheck": "tsc -p tsconfig.json",
+		"build": "tsc -p tsconfig.build.json",
+		"prepack": "npm run build"
+	},
+	"peerDependencies": {
+		"@tasermonkey/ic10": ">=1.0.1"
+	},
+	"engines": {
+		"node": ">=24"
+	},
+	"publishConfig": {
+		"access": "public"
+	},
+	"devDependencies": {
+		"vitest": "^5.0.3"
+	}
+}

@@ -19,6 +19,8 @@ export default defineConfig({
 			"packages/ic10-link",
 			// The DS-8 Server Rack extension's tests, with their fixture project (packages/ic10-bench-ds8/vitest.config.ts).
 			"packages/ic10-bench-ds8",
+			// The tmz-opext mod's call instructions, with their fixture project (packages/ic10-bench-opext/vitest.config.ts).
+			"packages/ic10-bench-opext",
 			defineIc10Config({
 				// Resolve @tasermonkey/ic10 and @tasermonkey/ic10-bench to their TypeScript sources (the
 				// "source" export condition), so tests run against the checkouts without building them.

@@ -1,0 +1,15 @@
+# fooCalc(a, b, c, d) = (b + c) * d, into db's Setting: 176
+tmsi 511 16
+start:
+move r1 43
+move r13 2
+move r14 8
+move r15 80
+tmjc r0 fooCalc r1 r15 r14 r13
+s db Setting r0
+yield
+j start
+fooCalc:
+add r15 r1 r2
+mul r15 r15 r3
+tmjr r15
