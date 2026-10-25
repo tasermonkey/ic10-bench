@@ -14,6 +14,8 @@ import {
 } from "../src/debug/protocol.ts";
 import { evaluate, evaluateCondition } from "../src/debug/evaluate.ts";
 import { sim, type World } from "../src/index.ts";
+// A mod's call and return instructions, xcall and xret, for the call stack's tests.
+import "./fixtures/call-ops.ts";
 
 type Stopped = Extract<EventMessage, { event: "stopped" }>;
 
@@ -254,6 +256,26 @@ describe("debug agent", () => {
 		]);
 		await adapter.request("continue", {});
 		await adapter.nextStop(); // at the yield: both calls have returned
+		expect((await adapter.request("stackTrace", { thread: 1 })).frames.map((f) => f.name)).toEqual(["ic"]);
+		await adapter.request("setBreakpoints", { path: file, breakpoints: [] });
+		await adapter.request("continue", {});
+		await run;
+	});
+
+	it("shows a mod's calls, from the call and return instructions its extension names, like jal's", async () => {
+		const CALLS = ["start:", "xcall sub", "yield", "j start", "sub:", "move r1 1", "xret"].join("\n");
+		const { adapter, world, file } = await debugged(scriptFile(CALLS));
+		await adapter.request("setBreakpoints", { path: file, breakpoints: [{ line: 5 }, { line: 2 }] });
+		await adapter.request("configurationDone", {});
+		const run = world.runTicks(2);
+		await adapter.nextStop();
+		const frames = (await adapter.request("stackTrace", { thread: 1 })).frames;
+		expect(frames.map((f) => [f.name, f.line, f.text])).toEqual([
+			["sub (returns to line 3)", 5, "move r1 1"],
+			["ic", 1, "xcall sub"],
+		]);
+		await adapter.request("continue", {});
+		await adapter.nextStop(); // at the yield: the call has returned
 		expect((await adapter.request("stackTrace", { thread: 1 })).frames.map((f) => f.name)).toEqual(["ic"]);
 		await adapter.request("setBreakpoints", { path: file, breakpoints: [] });
 		await adapter.request("continue", {});

@@ -26,4 +26,8 @@ describe("schema.json", () => {
 		expect(schema.definitions.severity.enum).toEqual(["error", "warn", "warning", "info", "off"]);
 		expect(override.required).toEqual(["reason"]);
 	});
+
+	it("takes extensions as loadConfig does: a list of names", () => {
+		expect(schema.properties.extensions).toMatchObject({ type: "array", items: { type: "string", minLength: 1 } });
+	});
 });

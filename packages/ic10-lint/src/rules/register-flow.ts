@@ -1,3 +1,4 @@
+import { instructionShape } from "../extensions.ts";
 import { instruction } from "../source.ts";
 import type { Rule } from "../types.ts";
 
@@ -33,7 +34,8 @@ export const registerFlow: Rule = {
 		for (const line of lines) {
 			const ins = instruction(line);
 			if (!ins || ins.op === "alias" || ins.op === "define") continue;
-			const writes = !NO_RESULT.has(ins.op) && !ins.op.startsWith("b") && ins.args.length > 0;
+			const writesFirst = instructionShape(ins.op)?.writesFirst ?? (!NO_RESULT.has(ins.op) && !ins.op.startsWith("b"));
+			const writes = writesFirst && ins.args.length > 0;
 			ins.args.forEach((arg, i) => {
 				const reg = register(arg);
 				if (!reg) return;

@@ -21,6 +21,7 @@ import {
 	findScripts,
 	lintFile,
 	loadConfig,
+	loadExtensions,
 	normalizeSeverity,
 	overrideFor,
 	overrideMatches,
@@ -208,7 +209,11 @@ export function describeScriptChecks(options: ScriptChecksOptions = {}): void {
 				}
 				const severity = idleSeverity(file);
 				if (normalizeSeverity(severity) !== "off") {
-					it("idle", (context) => checkIdle(context, root, file, severity, options.extensions));
+					// The config's extensions first: a mod's instructions must be known before the script compiles.
+					it("idle", async (context) => {
+						await loadExtensions(config);
+						await checkIdle(context, root, file, severity, options.extensions);
+					});
 				}
 			});
 		}

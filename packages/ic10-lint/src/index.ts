@@ -11,6 +11,13 @@ export {
 	overrideMatches,
 	projectRelative,
 } from "./config.ts";
+export {
+	type Ic10Extension,
+	type InstructionShape,
+	instructionShape,
+	loadExtensions,
+	registerExtension,
+} from "./extensions.ts";
 export { type FileReport, findScripts, lintFile, lintFiles, lintProject } from "./files.ts";
 export { type InitOptions, initConfig, type RecommendedConfig, recommendedConfig } from "./init.ts";
 export { GAME_LIMITS, gameSize, type LimitName, type LimitOverride } from "./limits.ts";

@@ -49,6 +49,17 @@ with every rule at its default severity.
 | `dir` | `ic10` | The folder of scripts to check when you don't name any, subfolders included (but not `node_modules` or folders starting with `.`). |
 | `rules` | each rule's default | A severity for any rule: `"error"`, `"warn"`, `"info"` or `"off"`. |
 | `overrides` | none | Settings for one script, by its path from the project's folder, with `/`, or for every script a pattern matches. See below. |
+| `extensions` | none | Packages that add a game mod's instructions, like `["@tasermonkey/ic10-bench-opext"]`, or paths from the project's folder. See below. |
+
+### Extensions
+
+A game mod can add instructions; a script using them fails `validate` until the linter knows them.
+An extension package teaches it: importing the package adds its instructions to the emulator, and
+its `ic10Extension` export (`{ name, instructions: { op: { jumpTarget?, writesFirst?, flow? } } }`)
+says which argument is a jump target, for `absolute-jump-number` and `per-chip-jump`, whether the
+first argument is written, for `register-flow`, and which instructions call and return, for IC10
+Bench's debugger. `lintFile` (so the CLI, IC10 Bench's checks and ic10-link) loads the config's
+extensions before linting; `loadExtensions(config)` does it yourself.
 
 ### Overrides
 

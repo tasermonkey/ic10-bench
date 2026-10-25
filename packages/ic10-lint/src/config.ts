@@ -7,11 +7,13 @@
  *     "overrides": {
  *       "ic10/Big Script.ic10": { "reason": "over the limits; trim later", "limits": { "lines": 161 } },
  *       "ic10/Audit/**": { "reason": "fail in game on purpose", "rules": { "validate": "off" } }
- *     }
+ *     },
+ *     "extensions": ["@tasermonkey/ic10-bench-opext"]
  *   }
  *
  * A key with a `*` is a pattern, for every script it matches; it sets rules only, since limits are
- * one script's allowance.
+ * one script's allowance. `extensions` are packages that add a game mod's instructions
+ * (`extensions.ts`).
  *
  * It's a file rather than comments in the scripts, because a comment costs a script lines and bytes.
  */
@@ -37,6 +39,8 @@ export interface LintConfig {
 	rules: Record<string, SeveritySetting>;
 	/** By script path relative to `root`, with forward slashes, or a pattern (`isPattern`); `overrideFor` finds a script's. */
 	overrides: Record<string, FileOverride>;
+	/** Packages (or paths from `root`) that add a game mod's instructions, if the config names any. */
+	extensions?: string[];
 }
 
 const SEVERITIES = new Set(["error", "warning", "warn", "info", "off"]);
@@ -122,11 +126,16 @@ export function loadConfig(root: string = process.cwd(), file?: string): LintCon
 		}
 		overrides[projectRelative(base, script)] = { ...override, rules: checkRules(path, `${where}.rules`, override.rules) };
 	}
+	const extensions = json.extensions;
+	if (extensions !== undefined && (!Array.isArray(extensions) || !extensions.every((e) => typeof e === "string" && e !== ""))) {
+		fail(path, '"extensions" must be a list of package names or paths');
+	}
 	return {
 		root: base,
 		file: path,
 		dir: isAbsolute(dir) ? dir : join(base, dir),
 		rules: checkRules(path, '"rules"', json.rules),
 		overrides,
+		...(extensions ? { extensions: extensions as string[] } : {}),
 	};
 }

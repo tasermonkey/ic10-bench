@@ -6,9 +6,12 @@
  * test: { setupFiles: ["@tasermonkey/ic10-bench/vitest"] }
  * ```
  *
- * Their types are in types.ts.
+ * Their types are in types.ts. It also loads the `"extensions"` the project's `ic10-lint.json`
+ * names, so the tests' worlds know a mod's instructions.
  */
+import { loadConfig, loadExtensions } from "@tasermonkey/ic10-lint";
 import { afterAll, expect, type MatcherState } from "vitest";
+import { projectRoot } from "../project.ts";
 import {
 	type AutoYieldOptions,
 	type BlinkOptions,
@@ -85,6 +88,8 @@ export const ic10Matchers = {
 };
 
 expect.extend(ic10Matchers);
+
+await loadExtensions(loadConfig(projectRoot()));
 
 // Launched by the VS Code debugger (IC10_DEBUG=<port>): connect to it, so this file's worlds can be
 // stepped through. Tests need no changes.

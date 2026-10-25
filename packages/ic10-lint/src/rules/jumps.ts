@@ -1,9 +1,15 @@
+import { instructionShape } from "../extensions.ts";
 import { parseLiteral } from "../numbers.ts";
 import { instruction } from "../source.ts";
 import type { Rule, RuleContext } from "../types.ts";
 
 const isRelative = (op: string) => op === "jr" || op.startsWith("br");
 const isAbsolute = (op: string) => op === "j" || op === "jal" || (op.startsWith("b") && !op.startsWith("br"));
+
+/** Which argument of an absolute jump is its target: the last for j, jal and b*; a mod's instruction says which (extensions.ts). */
+function absoluteTarget(op: string, args: string[]): number | undefined {
+	return isAbsolute(op) ? args.length - 1 : instructionShape(op)?.jumpTarget;
+}
 
 /**
  * `brgt r0 r1 loop` takes an offset, so it jumps by the label's line number, not to the label.
@@ -53,13 +59,14 @@ export const absoluteJumpNumber: Rule = {
 		const names = declaredNames(context);
 		for (const line of context.script.lines) {
 			const ins = instruction(line);
-			if (!ins || !isAbsolute(ins.op)) continue;
-			const target = ins.args.at(-1);
+			const at = ins && absoluteTarget(ins.op, ins.args);
+			if (!ins || at === undefined) continue;
+			const target = ins.args[at];
 			const value = numberTarget(target, names);
 			if (value === undefined || value < 0 || blockBefore(context, value)) continue;
 			context.report({
 				line: line.index,
-				column: line.columns.at(-1)!,
+				column: line.columns[at + 1]!,
 				message: `${ins.op} to line ${target} by number: it moves when lines are added above it; jump to a label instead`,
 			});
 		}
@@ -84,13 +91,18 @@ export const perChipJump: Rule = {
 		for (const line of context.script.lines) {
 			const ins = instruction(line);
 			if (!ins) continue;
+			const at = absoluteTarget(ins.op, ins.args);
+			if (at !== undefined) {
+				const target = ins.args[at];
+				const value = numberTarget(target, names);
+				const block = value !== undefined && value > 0 ? blockBefore(context, value) : undefined;
+				if (block) context.report({ line: line.index, column: line.columns[at + 1]!, message: `${ins.op} to line ${target} by number: ${about(block)}` });
+				continue;
+			}
 			const target = ins.args.at(-1);
 			const value = numberTarget(target, names);
 			if (value === undefined) continue;
-			if (isAbsolute(ins.op)) {
-				const block = value > 0 ? blockBefore(context, value) : undefined;
-				if (block) context.report({ line: line.index, column: line.columns.at(-1)!, message: `${ins.op} to line ${target} by number: ${about(block)}` });
-			} else if (isRelative(ins.op)) {
+			if (isRelative(ins.op)) {
 				const [lo, hi] = [Math.min(line.index, line.index + value), Math.max(line.index, line.index + value)];
 				// Over the block's lines, unless both ends are among them (a branch within the chip's own lines).
 				const block = context.perChip.blocks.find((b) => lo < b.end && hi > b.start && !(lo > b.start && hi < b.end));

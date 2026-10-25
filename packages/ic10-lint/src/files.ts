@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { isPattern, type LintConfig, overrideFor, overrideMatches, projectRelative } from "./config.ts";
+import { loadExtensions } from "./extensions.ts";
 import { type LintOptions, lint } from "./lint.ts";
 import { perChipFile, readPerChipFile } from "./per-chip.ts";
 import type { BatchOpCatalog, Finding } from "./types.ts";
@@ -38,8 +39,12 @@ function perChipOptions(file: string, path: string): LintOptions["perChip"] {
 	}
 }
 
-/** Lint one file with the project's config: its rules, the file's override if it has one, and its per-script file's blocks. */
+/**
+ * Lint one file with the project's config: its rules, the file's override if it has one, and its
+ * per-script file's blocks. The config's extensions are loaded first, so a mod's instructions pass.
+ */
 export async function lintFile(file: string, config: LintConfig, catalog?: BatchOpCatalog): Promise<FileReport> {
+	await loadExtensions(config);
 	const path = projectRelative(config.root, file);
 	const override = overrideFor(config, path);
 	const findings = await lint(readFileSync(resolve(config.root, file), "utf8"), {

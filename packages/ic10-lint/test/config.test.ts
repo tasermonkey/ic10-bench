@@ -50,6 +50,23 @@ describe("loadConfig", () => {
 		}
 	});
 
+	it("reads extensions, as a list of package names or paths", () => {
+		const good = makeProject({ "ic10-lint.json": { extensions: ["@tasermonkey/ic10-bench-opext", "./mods/x.ts"] } });
+		try {
+			expect(loadConfig(good.root).extensions).toEqual(["@tasermonkey/ic10-bench-opext", "./mods/x.ts"]);
+		} finally {
+			good.remove();
+		}
+		for (const extensions of ["@tasermonkey/ic10-bench-opext", [1], [""]]) {
+			const bad = makeProject({ "ic10-lint.json": { extensions } });
+			try {
+				expect(() => loadConfig(bad.root)).toThrow(/"extensions" must be a list of package names or paths/);
+			} finally {
+				bad.remove();
+			}
+		}
+	});
+
 	it("rejects limits on a pattern, since they're one script's allowance", () => {
 		const bad = makeProject({ "ic10-lint.json": { overrides: { "ic10/Audit/**": { reason: "x", limits: { lines: 140 } } } } });
 		try {

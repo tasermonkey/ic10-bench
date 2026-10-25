@@ -1,5 +1,6 @@
 import { resolve } from "node:path";
 import type { Ic10Error } from "@tasermonkey/ic10";
+import { instructionShape } from "@tasermonkey/ic10-lint";
 import { formatValue } from "../matchers/report.ts";
 import type { ChipHandle, World } from "../world/world.ts";
 import { evaluate, evaluateCondition, interpolate } from "./evaluate.ts";
@@ -102,6 +103,15 @@ type Mode =
 /** Instructions that jump and set `ra`: `jal`, and the branch-and-link family (`beqal`, `bdseal`, …). */
 const CALL = /^\s*(jal|b[a-z]*al)\s/;
 const RETURN = /^\s*j\s+ra\s*(#.*)?$/;
+const OP = /^\s*(\w+)/;
+
+/** Whether a line calls or returns: `jal`, `b*al` and `j ra`, or a mod's instruction its extension says is one. */
+function flowOf(text: string): "call" | "return" | undefined {
+	if (CALL.test(text)) return "call";
+	if (RETURN.test(text)) return "return";
+	const op = OP.exec(text)?.[1];
+	return op === undefined ? undefined : instructionShape(op)?.flow;
+}
 const LABEL = /^\s*(\w+)\s*:/;
 /** Calls deeper than this are dropped from the bottom (a script using `jal` as a jump never returns). */
 const MAX_CALLS = 256;
@@ -634,10 +644,10 @@ export class DebugAgent {
 
 /**
  * Keep a chip's call stack up to date as it reaches `line`, from the line it ran before. A taken
- * `jal` or branch-and-link (one that didn't fall through to the next line) is a call; arriving at a
- * call's return line, right after a `j ra` or with `sp` back where it was, is its return (and any
- * calls inside it that never came back are dropped with it). Returns whether the line before was
- * a `j ra`.
+ * `jal` or branch-and-link (one that didn't fall through to the next line), or a mod's call, is a
+ * call; arriving at a call's return line, right after a `j ra` (or a mod's return) or with `sp` back
+ * where it was, is its return (and any calls inside it that never came back are dropped with it).
+ * Returns whether the line before was a return.
  */
 function trackCalls(
 	thread: Thread,
@@ -653,12 +663,13 @@ function trackCalls(
 	}
 	const { line: from, text } = previous;
 	if (from === undefined || text === undefined) return false;
-	if (CALL.test(text) && line !== from + 1) {
+	const flow = flowOf(text);
+	if (flow === "call" && line !== from + 1) {
 		calls.push({ from, returnsTo: from + 1, sp: chip.sp, target: line });
 		if (calls.length > MAX_CALLS) calls.shift();
 		return false;
 	}
-	const returned = RETURN.test(text);
+	const returned = flow === "return";
 	const sp = chip.sp;
 	const back = calls.findLastIndex((call) => call.returnsTo === line && (returned || sp <= call.sp));
 	if (back >= 0) calls.length = back;
