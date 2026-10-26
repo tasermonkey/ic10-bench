@@ -13,6 +13,7 @@ interface Operand {
 	type: string;
 	role?: "read" | "write" | "jump";
 	optional?: boolean;
+	into?: string;
 }
 interface Described {
 	description: string;
