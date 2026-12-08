@@ -98,6 +98,24 @@ describe("syncOnce", () => {
 		expect(s.log).toHaveLength(1);
 	});
 
+	it("warns when a chip edited in game is copied to a Workshop script's copy, which workshop overwrites", async () => {
+		const workshop = "ic10/workshop-items/TrinityOS.ic10";
+		const s = setup({ "TrinityOS [1].ic10": LOOP, "Air [2].ic10": LOOP }, { [workshop]: LOOP, "ic10/air.ic10": LOOP }, { "1": workshop, "2": "ic10/air.ic10" });
+		await syncOnce(s.options);
+		s.setChip("TrinityOS [1].ic10", "sleep 1");
+		s.setChip("Air [2].ic10", "sleep 2");
+		expect(await syncOnce({ ...s.options, color: true })).toEqual([
+			{ id: "1", script: workshop, kind: "pulled", workshop: true },
+			{ id: "2", script: "ic10/air.ic10", kind: "pulled" },
+		]);
+		expect(s.script(workshop)).toBe("sleep 1\n");
+		expect(s.log).toEqual([
+			"\u001b[35mBase\u001b[39m/[1] TrinityOS -> ic10/workshop-items/TrinityOS.ic10 (edited in game; lint ok; no tests name this script)",
+			"  \u001b[33mwarning\u001b[39m: ic10/workshop-items/TrinityOS.ic10 is a Workshop script's copy: ic10-link workshop overwrites this edit, and the next pass sends that to the chip. To keep it, copy the script out of workshop-items/ and map the chip to the copy.",
+			"\u001b[35mBase\u001b[39m/[2] Air -> ic10/air.ic10 (edited in game; lint ok; no tests name this script)",
+		]);
+	});
+
 	it("copies a chip edited in game even when it fails its checks, and says so", async () => {
 		const s = setup({ "Air [1].ic10": LOOP }, { "ic10/tested.ic10": LOOP }, { "1": "ic10/tested.ic10" });
 		await syncOnce(s.options);

@@ -1,4 +1,4 @@
-/** What depends on the operating system: where the Documents folder is. */
+/** What depends on the operating system: where the Documents folder is, and Steam's. */
 import { execFileSync } from "node:child_process";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -16,15 +16,31 @@ export function documentsFolder(env: NodeJS.ProcessEnv = process.env, windows: (
  * (OneDrive moves it to `<OneDrive>\Documents`), so `%USERPROFILE%\Documents` isn't always it.
  */
 export function windowsDocuments(env: NodeJS.ProcessEnv = process.env): string | undefined {
+	const value = registryValue("HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\User Shell Folders", "Personal");
+	return value ? expandWindowsVariables(value, env) : undefined;
+}
+
+/**
+ * The folders Steam may be installed in: Windows' one, from the registry (`windowsSteam`), else
+ * where Steam goes on Linux. `windows` stands in for the registry in tests.
+ */
+export function steamFolders(windows: () => string | undefined = windowsSteam): string[] {
+	const installed = windows();
+	if (installed) return [installed];
+	return [join(homedir(), ".steam", "steam"), join(homedir(), ".local", "share", "Steam")];
+}
+
+/** Where Steam is installed, from the registry; undefined on other systems, or without Steam. */
+export function windowsSteam(): string | undefined {
+	return registryValue("HKCU\\Software\\Valve\\Steam", "SteamPath");
+}
+
+/** A value from Windows' registry, as text; undefined on other systems, or when it isn't there. */
+function registryValue(key: string, name: string): string | undefined {
 	if (process.platform !== "win32") return undefined;
 	try {
-		const output = execFileSync(
-			"reg",
-			["query", "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\User Shell Folders", "/v", "Personal"],
-			{ encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] },
-		);
-		const value = /Personal\s+REG_\w+\s+(.+)/.exec(output)?.[1]?.trim();
-		return value ? expandWindowsVariables(value, env) : undefined;
+		const output = execFileSync("reg", ["query", key, "/v", name], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+		return new RegExp(`${name}\\s+REG_\\w+\\s+(.+)`).exec(output)?.[1]?.trim() || undefined;
 	} catch {
 		return undefined;
 	}

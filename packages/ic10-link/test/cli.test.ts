@@ -1,8 +1,8 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { type CliIo, runCli } from "../src/cli.ts";
-import { type Folder, makeFolder, touch } from "./project.ts";
+import { type Folder, instructionXml, makeFolder, touch } from "./project.ts";
 
 const folders: Folder[] = [];
 afterEach(() => {
@@ -15,7 +15,7 @@ async function run(project: Folder, ...argv: string[]) {
 
 async function runWith(project: Folder, io: Partial<CliIo>, ...argv: string[]) {
 	let output = "";
-	const code = await runCli(argv, { cwd: project.root, out: (text) => (output += `${text}\n`), env: {}, documents: () => undefined, ...io });
+	const code = await runCli(argv, { cwd: project.root, out: (text) => (output += `${text}\n`), env: {}, documents: () => undefined, steam: () => undefined, ...io });
 	return { code, output };
 }
 
@@ -290,6 +290,115 @@ describe("ic10-link per-chip", () => {
 			'ic10/lights.ic10: no line "push 1" with a line "push 0" after it\n',
 		);
 		expect((await run(project, "per-chip", "ic10/lights.ic10", "--from", "push 0")).output).toBe("--from and --to go together: a block's first line and its last\n");
+	});
+});
+
+describe("ic10-link workshop", () => {
+	/** A Workshop folder: two scripts, and a mod. */
+	function workshopFolder(scripts: Record<string, string> = {}) {
+		const workshop = makeFolder({
+			"3618626616/instruction.xml": instructionXml("TrinitySearch", "lbn r9 1 HASH(&quot;TrinityOS&quot;) Setting 1  \r\n\tyield\r\nj 0\r\n", "FlorpyDorp"),
+			"1698441282/instruction.xml": instructionXml("[F&amp;S] Solar: Tracking?", "yield"),
+			"3134483503/About/About.xml": "<ModMetadata />",
+			...scripts,
+		});
+		folders.push(workshop);
+		return workshop;
+	}
+	const copy = (project: Folder, file: string) => readFileSync(join(project.root, "ic10", "workshop-items", file), "utf8");
+
+	it("copies each script's code into ic10/workshop-items, named by its title, as the game keeps it", async () => {
+		const { project } = setup();
+		const workshop = workshopFolder({ "5/instruction.xml": instructionXml("Empty", "") });
+		const { code, output } = await run(project, "workshop", "--workshop", workshop.root);
+		expect(code).toBe(0);
+		expect(output).toBe(
+			[
+				`Workshop: ${workshop.root}`,
+				"  into:   ic10/workshop-items/",
+				"",
+				"  [5] Empty.ic10 by Someone: new, empty",
+				"  [1698441282] [F&S] Solar_ Tracking_.ic10 by Someone: new, 1 line",
+				"  [3618626616] TrinitySearch.ic10 by FlorpyDorp: new, 3 lines",
+				"",
+			].join("\n"),
+		);
+		expect(copy(project, "TrinitySearch.ic10")).toBe('lbn r9 1 HASH("TrinityOS") Setting 1\n yield\nj 0\n');
+		expect(copy(project, "Empty.ic10")).toBe("");
+	});
+
+	it("leaves a chip labelled like a script to auto-map, which once then sends it to", async () => {
+		const { chipdata, project } = setup({ "TrinitySearch [470].ic10": "" });
+		const workshop = workshopFolder();
+		await run(project, "workshop", "--workshop", workshop.root);
+		expect((await run(project, "auto-map", "--chipdata", chipdata.root)).output).toBe(
+			"Mapped 1 chip in Base:\n  [470] TrinitySearch -> ic10/workshop-items/TrinitySearch.ic10\n",
+		);
+		const once = await runWith(project, { findTests: async () => [] }, "once", "--chipdata", chipdata.root);
+		expect(once.output).toContain("ic10/workshop-items/TrinitySearch.ic10 -> Base/[470] TrinitySearch (lint ok; no tests name this script)\n");
+		expect(readFileSync(join(chipdata.root, "Base", "TrinitySearch [470].ic10"), "utf8")).toBe('lbn r9 1 HASH("TrinityOS") Setting 1\n yield\nj 0');
+	});
+
+	it("copies again only what changed, and lists the copies no script has now, leaving them", async () => {
+		const { project } = setup();
+		const workshop = workshopFolder();
+		await run(project, "workshop", "--workshop", workshop.root);
+		writeFileSync(join(workshop.root, "3618626616", "instruction.xml"), instructionXml("TrinitySearch", "sleep 1", "FlorpyDorp"));
+		rmSync(join(workshop.root, "1698441282"), { recursive: true });
+		writeFileSync(join(workshop.root, "3134483503", "instruction.xml"), instructionXml("Furnace", "yield"));
+		const { output } = await run(project, "workshop", "--workshop", workshop.root);
+		expect(output).toContain(
+			[
+				"  [3134483503] Furnace.ic10 by Someone: new, 1 line",
+				"  [3618626616] TrinitySearch.ic10 by FlorpyDorp: updated, 1 line",
+				"",
+				"No Workshop script has these now (unsubscribed, or retitled); left as they are:",
+				"  [F&S] Solar_ Tracking_.ic10",
+				"",
+			].join("\n"),
+		);
+		expect(copy(project, "TrinitySearch.ic10")).toBe("sleep 1\n");
+		expect((await run(project, "workshop", "--workshop", workshop.root)).output).toContain("  [3618626616] TrinitySearch.ic10 by FlorpyDorp: same, 1 line\n");
+	});
+
+	it("names a second script with the same title by its id too", async () => {
+		const { project } = setup();
+		const workshop = workshopFolder({ "3700000000/instruction.xml": instructionXml("trinitysearch", "yield") });
+		const { output } = await run(project, "workshop", "--workshop", workshop.root);
+		expect(output).toContain("  [3700000000] trinitysearch [3700000000].ic10 by Someone: new, 1 line\n");
+		expect(copy(project, "trinitysearch [3700000000].ic10")).toBe("yield\n");
+	});
+
+	it("copies into ic10-lint.json's dir, and takes no station options", async () => {
+		const { project } = setup();
+		const workshop = workshopFolder();
+		writeFileSync(join(project.root, "ic10-lint.json"), JSON.stringify({ dir: "scripts" }));
+		expect((await run(project, "workshop", "--workshop", workshop.root)).output).toContain("  into:   scripts/workshop-items/\n");
+		expect(existsSync(join(project.root, "scripts", "workshop-items", "TrinitySearch.ic10"))).toBe(true);
+		const help = (await run(project, "workshop", "--help")).output;
+		expect(help).toContain("--workshop <folder>");
+		expect(help).not.toContain("--chipdata");
+	});
+
+	it("finds the Workshop folder in Steam's library, and exits 2 when there's none", async () => {
+		const { project } = setup();
+		const steam = makeFolder({ "steamapps/workshop/content/544550/3618626616/instruction.xml": instructionXml("TrinitySearch", "yield") });
+		const empty = makeFolder({});
+		folders.push(steam, empty);
+		const found = await runWith(project, { steam: () => steam.root }, "workshop");
+		expect(found.output).toContain(`Workshop: ${join(steam.root, "steamapps", "workshop", "content", "544550")}\n`);
+		expect(found.output).toContain("  [3618626616] TrinitySearch.ic10 by Someone: new, 1 line\n");
+		const none = await runWith(project, { steam: () => empty.root }, "workshop");
+		expect(none.code).toBe(2);
+		expect(none.output).toContain("No Stationeers Workshop folder in Steam's libraries");
+		expect((await run(project, "workshop", "--workshop", "nowhere")).output).toContain("no such folder");
+	});
+
+	it("says so when the Workshop folder has no scripts", async () => {
+		const { project } = setup();
+		const workshop = makeFolder({ "3134483503/About/About.xml": "<ModMetadata />" });
+		folders.push(workshop);
+		expect((await run(project, "workshop", "--workshop", workshop.root)).output).toContain("No scripts: subscribe to one in the Steam Workshop");
 	});
 });
 

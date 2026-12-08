@@ -1,5 +1,6 @@
 /** What the command line and the REPL share: what a command is given besides its arguments. */
 import type { FindOptions } from "./game/chipdata.ts";
+import type { FindWorkshopOptions } from "./game/workshop.ts";
 import type { GateOptions } from "./sync/gate.ts";
 
 /** The REPL's input and output: the terminal, or any streams (a pipe, a test). */
@@ -17,6 +18,8 @@ export interface CliIo extends Pick<GateOptions, "findTests" | "runTests"> {
 	env?: NodeJS.ProcessEnv;
 	/** The Documents folder; for tests. Default reads Windows' registry. */
 	documents?: FindOptions["documents"];
+	/** Where Steam is installed; for tests. Default reads Windows' registry. */
+	steam?: FindWorkshopOptions["steam"];
 	/** Stops `watch`. */
 	signal?: AbortSignal;
 	/** What stops `watch`, as its first line says. Default `Ctrl+C`; the REPL's `stop`. */

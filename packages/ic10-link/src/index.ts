@@ -13,7 +13,15 @@ export {
 	parseChipFile,
 	type Station,
 } from "./game/chipdata.ts";
-export { documentsFolder, expandWindowsVariables, windowsDocuments } from "./game/os.ts";
+export { documentsFolder, expandWindowsVariables, steamFolders, windowsDocuments, windowsSteam } from "./game/os.ts";
+export {
+	type FindWorkshopOptions,
+	findWorkshop,
+	listWorkshopScripts,
+	parseInstructionXml,
+	STATIONEERS_APP_ID,
+	type WorkshopScript,
+} from "./game/workshop.ts";
 
 // The project's side: its station maps.
 export {
@@ -38,6 +46,15 @@ export {
 	scriptPath,
 	stationFile,
 } from "./project/stations.ts";
+export {
+	type ExtractChange,
+	type ExtractedScript,
+	type ExtractResult,
+	extractWorkshop,
+	isWorkshopCopy,
+	WORKSHOP_DIR,
+	workshopDir,
+} from "./project/workshop.ts";
 
 // Comparing and copying between the two.
 export {

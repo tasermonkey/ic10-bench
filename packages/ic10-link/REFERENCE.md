@@ -12,6 +12,7 @@
 | `ic10-link once` | One pass: each mapped chip whose script changed gets the script, if it passes its [checks](#checks-before-sending), and each chip edited in game is copied back to its script. See [Passes](#passes). |
 | `ic10-link watch` | A pass at the start, then another whenever a script, a test, a station's map or a chip's file changes, until Ctrl+C. Each line it prints starts with the time, to match against the game's console. |
 | `ic10-link per-chip <script.ic10> [name...] [--from <code> --to <code>]` | Makes the script's defines with those names [per-chip](#per-chip-defines), and the lines between `--from` and `--to` a [per-chip block](#per-chip-blocks), listed in `<script>.ic10.json` beside it: makes the file if there's none, keeps what else it has, and skips what's already per-chip. A name the script doesn't define yet is added, with a note; a block the script doesn't have isn't. Takes no `--chipdata` or `--station`. |
+| `ic10-link workshop` | Copies the code of each Steam Workshop script you're subscribed to into `.ic10` files, to read, lint and copy from. See [Workshop scripts](#workshop-scripts). Takes no `--chipdata` or `--station`. |
 | `ic10-link repl` | A prompt to run the commands one after another, without typing `ic10-link`. See [The REPL](#the-repl). |
 
 A chip id is the number in brackets in the chip's file name, with or without the brackets: `450`
@@ -25,6 +26,7 @@ is the project's folder.
 | `--chipdata <folder>` | `IC10_CHIPDATA`, else `<Documents>\My Games\Stationeers\chipdata` | The IC10Sync mod's folder. The Documents folder is read from Windows' registry, so it's found even when OneDrive has moved it. |
 | `--station <name>` | The station played most recently | Which of the chipdata folder's stations to use. |
 | `--no-tests` | | `once` and `watch`: check lint only, without running tests. |
+| `--workshop <folder>` | `steamapps/workshop/content/544550` in the first of Steam's libraries that has it | `workshop`: Stationeers' Workshop folder. Steam's folder is read from Windows' registry, and its libraries from `steamapps/libraryfolders.vdf`. |
 | `--help` | | The usage: `ic10-link --help` lists the commands, `ic10-link <command> --help` gives a command's options. |
 
 ## Exit codes
@@ -33,7 +35,7 @@ is the project's folder.
 | --- | --- |
 | 0 | Done. |
 | 1 | `status`: a chip still has several files (see [Relabelled chips](#relabelled-chips)). `once`: a script failed its checks, whether it was held back or copied from the game. |
-| 2 | A bad command, argument or option, no chipdata folder or station, or a `map`, `adopt`, `auto-map` or `unmap` that couldn't be done (the message says why). |
+| 2 | A bad command, argument or option, no chipdata folder, station or Workshop folder, or a `map`, `adopt`, `auto-map` or `unmap` that couldn't be done (the message says why). |
 
 ## Mapped chip states
 
@@ -54,7 +56,7 @@ Each mapped chip's code and its script are compared with what they last both had
 | --- | --- |
 | Nothing | Nothing. |
 | The script | [Checks](#checks-before-sending) it, then writes it to the chip's file. The IC10Sync mod loads it into the chip within about 10 seconds. If the checks fail, the chip keeps its code. |
-| The chip (edited in game) | Writes the chip's code to the script (LF line endings), so it shows up as a change in git, then [checks](#checks-before-sending) it and says how that went. A failure is only reported: the code is already running in game. A chip emptied in game isn't copied. |
+| The chip (edited in game) | Writes the chip's code to the script (LF line endings), so it shows up as a change in git, then [checks](#checks-before-sending) it and says how that went. A failure is only reported: the code is already running in game. A chip emptied in game isn't copied. A [Workshop script's copy](#workshop-scripts) gets a warning too, since `workshop` overwrites it. |
 | Both | The script wins: it's checked and sent as above. The chip's code is kept in `.ic10-link/preserved/<station>/conflicts/` first, to copy back from by hand. |
 | No record yet (newly mapped) | Treated as a changed script: mapping the chip said it should run it. The chip's code before is kept in `.ic10-link/preserved/<station>/backups/`. |
 
@@ -138,6 +140,45 @@ know which that is.
 | --- | --- |
 | A terminal | For each chip with several files, it asks which is current, from a list of them (when each changed, how many lines); pick one with the arrow keys and Enter. The others are deleted. "Skip" keeps them all; Ctrl+C stops, deleting nothing more. |
 | A pipe, CI, a script | It lists them and exits 1. |
+
+## Workshop scripts
+
+Steam keeps each Workshop item you're subscribed to in
+`<library>/steamapps/workshop/content/544550/<item id>/`. A script's folder has its code in
+`instruction.xml`, as the game's script library keeps it; a mod's has an `About/` folder instead,
+and `workshop` skips it.
+
+```
+$ npx ic10-link workshop
+Workshop: C:\Program Files (x86)\Steam\steamapps\workshop\content\544550
+  into:   ic10/workshop-items/
+
+  [3618626616] TrinitySearch.ic10 by FlorpyDorp: new, 121 lines
+```
+
+They go in `workshop-items/` in the folder of scripts (`ic10-lint.json`'s `dir`, `ic10` by default).
+The copies are scripts like the project's own, so a Workshop script gets into a chip as one of
+yours does: label the chip with the script's title in game (`TrinitySearch`), and `auto-map` maps
+it to `ic10/workshop-items/TrinitySearch.ic10`; `once` or `watch` sends it. When the author updates
+it, `workshop` copies the new code and the next pass sends it to the chips.
+
+| What | How |
+| --- | --- |
+| A script's file | `<title>.ic10`, with `_` for the characters Windows won't have in a file name. A second script with the same title gets ` [<item id>]` after it. |
+| Its code | As the game keeps it (as `adopt` copies a chip's), with LF line endings. |
+| Run again | Each copy is `new`, `updated` or `same`. A copy no Workshop script has now, since you unsubscribed or the author retitled it, is listed and left. |
+| Changing one | The folder is Steam's copy: `workshop` overwrites a copy you changed, and a chip's edit in game that a pass copied to it, then the next pass sends that to the chip. So a pass that copies a chip's edit into the folder warns, in yellow: `warning: ic10/workshop-items/TrinityOS.ic10 is a Workshop script's copy: …`. To change a script, copy it out of the folder and `map` its chips to your copy. |
+| The folder | Add it to `.gitignore`: the scripts are their authors'. A station's map can name them, so a fresh clone needs a `workshop` before `checkStations` passes. |
+| Their checks | The project's lint rules and checks apply to them, and lint errors keep a script from its chips. To check only what the game won't load, turn the other rules down for the folder in `ic10-lint.json`, with a pattern (below). It's a config error while the folder has no scripts, so run `workshop` first. |
+
+```json
+"overrides": {
+	"ic10/workshop-items/**": {
+		"reason": "Steam Workshop scripts, their authors': only the game's limits are checked",
+		"rules": { "validate": "off", "batch-ops": "off", "hash-name": "off", "unused": "off", "idle": "off" }
+	}
+}
+```
 
 ## The REPL
 

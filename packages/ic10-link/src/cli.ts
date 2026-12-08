@@ -2,8 +2,10 @@ import { existsSync, readFileSync, rmSync } from "node:fs";
 import { basename, relative, resolve } from "node:path";
 import { anchorCode, locateBlocks, runProgram } from "@tasermonkey/ic10-lint";
 import { CHIPDATA_ENV, findChipdata, findStation, type Station } from "./game/chipdata.ts";
+import { findWorkshop, STATIONEERS_APP_ID } from "./game/workshop.ts";
 import { adoptChip, autoMap, chipId, type MapResult, mapChip, unmapChip } from "./project/mapping.ts";
 import { scriptPath, stationFile } from "./project/stations.ts";
+import { extractWorkshop, WORKSHOP_DIR } from "./project/workshop.ts";
 import type { CliIo } from "./io.ts";
 import { addPerChipBlock, addPerChipNames, defineValues, perChipOf } from "./sync/per-chip.ts";
 import { type Duplicate, type MappedChip, stationStatus } from "./sync/status.ts";
@@ -46,6 +48,16 @@ starting link-per-chip:
 Examples:
   ic10-link per-chip "ic10/EControl/Room Lights.ic10" ROOM_LIGHT
   ic10-link per-chip "ic10/EControl/Room Lights.ic10" --from "push 0" --to "poke 0 sp"`;
+
+/** In `workshop`'s `--help`. */
+const ABOUT_WORKSHOP = `Steam keeps each Workshop item in <library>/steamapps/workshop/content/544550/<item id>/; a script's
+has its code in instruction.xml. Each script is copied to <title>.ic10 in ${WORKSHOP_DIR}/, in the
+folder of scripts (ic10-lint.json's "dir", ic10 by default), as the game keeps it, and copied again
+when the Workshop's changes. The copies are scripts like the project's: auto-map maps a chip
+labelled like one to it, and once and watch send it. The folder is Steam's copy, so edit a script
+elsewhere: a chip edited in game is still copied to its script, with a warning. Add the folder to
+.gitignore, since the scripts are their authors', and give it an override in ic10-lint.json to
+check only the game's limits on them.`;
 
 /** In `status`'s `--help`. */
 const ABOUT_STATUS = `A chip relabelled in game has a file for each label, and the IC10Sync mod only uses the one with
@@ -154,6 +166,8 @@ interface Options {
 	/** per-chip: `--from <code>` and `--to <code>`, a block's anchors. */
 	from?: string;
 	to?: string;
+	/** workshop: `--workshop <folder>`, Stationeers' Workshop folder. */
+	workshop?: string;
 }
 
 /** The station `--chipdata` and `--station` pick. */
@@ -301,6 +315,30 @@ const COMMANDS: CommandSpec[] = [
 			if (added.length > 0) io.out(`${path}.json: ${added.join(", ")} now per-chip`);
 			const defined = defineValues(text, added);
 			for (const name of added.filter((name) => !defined.has(name))) io.out(`${name} isn't defined in ${path} yet; it's per-chip once it is.`);
+			return 0;
+		},
+	},
+	{
+		usage: "workshop",
+		description: `copies the code of each Workshop script you're subscribed to into <scripts>/${WORKSHOP_DIR}/, as .ic10 files`,
+		station: false,
+		options: [["--workshop <folder>", `Stationeers' Workshop folder (default: steamapps/workshop/content/${STATIONEERS_APP_ID} in Steam's libraries)`]],
+		about: ABOUT_WORKSHOP,
+		run: async (_, options, io) => {
+			const workshop = findWorkshop({ workshop: options.workshop, cwd: io.cwd, steam: io.steam });
+			const { dir, scripts, others } = extractWorkshop(io.cwd, workshop);
+			io.out(`Workshop: ${workshop}`);
+			io.out(`  into:   ${dir}/`);
+			if (scripts.length === 0) io.out("\nNo scripts: subscribe to one in the Steam Workshop, and Steam downloads it here.");
+			else io.out("");
+			for (const script of scripts) {
+				const by = script.author ? ` by ${script.author}` : "";
+				io.out(`  [${script.id}] ${script.file}${by}: ${script.change}, ${script.lines === 0 ? "empty" : lines(script.lines)}`);
+			}
+			if (others.length > 0) {
+				io.out("\nNo Workshop script has these now (unsubscribed, or retitled); left as they are:");
+				for (const file of others) io.out(`  ${file}`);
+			}
 			return 0;
 		},
 	},

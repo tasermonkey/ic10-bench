@@ -6,6 +6,7 @@
  *   file, which the IC10Sync mod loads into the chip;
  * - only the chip changed (edited in game): its code is written to the script, so it shows up as a
  *   change in git, then checked, to report on (it's already running in game, so nothing to block);
+ *   a Workshop script's copy (`project/workshop.ts`) gets a warning too, since `workshop` overwrites it;
  * - both changed: the script wins, as if only it had; the game's code is kept in
  *   `.ic10-link/preserved/<station>/conflicts/` first;
  * - neither: nothing to do.
@@ -24,6 +25,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { styleText } from "node:util";
 import { type Chip, listChips, type Station } from "../game/chipdata.ts";
 import { loadStation } from "../project/stations.ts";
+import { isWorkshopCopy, WORKSHOP_DIR, workshopDir } from "../project/workshop.ts";
 import { checkScript, type GateOptions, type GateResult, overLimits } from "./gate.ts";
 import { hasPerChip, maskPerChip, type PerChip, perChipOf, perChipValues, withPerChip } from "./per-chip.ts";
 import { loadState, saveState, STATE_DIR, textHash } from "./state.ts";
@@ -55,6 +57,8 @@ export interface Outcome {
 	kind: OutcomeKind;
 	/** `pulled`: the code from the game failed its checks. */
 	failed?: boolean;
+	/** `pulled`: into a Workshop script's copy, which `workshop` overwrites; a warning says so. */
+	workshop?: boolean;
 	/** Both had changed: where the game's code was kept, relative to the project. */
 	conflict?: string;
 }
@@ -108,6 +112,8 @@ export async function syncOnce(options: SyncOptions): Promise<Outcome[]> {
 	const files = Map.groupBy(listChips(station), (chip) => chip.id);
 	const outcomes: Outcome[] = [];
 	const where = stationLabel(station.name, options.color);
+	const workshopFolder = workshopDir(root);
+	const warning = options.color ? styleText("yellow", "warning", { validateStream: false }) : "warning";
 
 	/** Says `lines` about the chip, unless the same was last said about it (`key`). */
 	const say = (id: string, key: string, lines: string[]) => {
@@ -195,14 +201,18 @@ export async function syncOnce(options: SyncOptions): Promise<Outcome[]> {
 			writeFileSync(file, `${pulled}\n`);
 			bases[id] = chipHash;
 			const gate = await check(file, script, textHash(pulled));
-			say(
-				id,
-				`pulled:${chipHash}`,
-				gate.ok
+			const workshop = isWorkshopCopy(workshopFolder, file);
+			say(id, `pulled:${chipHash}`, [
+				...(gate.ok
 					? [`${where}/${name} -> ${script} (edited in game; ${gate.report.join("; ")})`]
-					: [`${where}/${name} -> ${script} (edited in game), and it fails its checks:`, ...gate.report.map((line) => `  ${line}`)],
-			);
-			outcomes.push({ id, script, kind: "pulled", ...(gate.ok ? {} : { failed: true }) });
+					: [`${where}/${name} -> ${script} (edited in game), and it fails its checks:`, ...gate.report.map((line) => `  ${line}`)]),
+				...(workshop
+					? [
+							`  ${warning}: ${script} is a Workshop script's copy: ic10-link workshop overwrites this edit, and the next pass sends that to the chip. To keep it, copy the script out of ${WORKSHOP_DIR}/ and map the chip to the copy.`,
+						]
+					: []),
+			]);
+			outcomes.push({ id, script, kind: "pulled", ...(gate.ok ? {} : { failed: true }), ...(workshop ? { workshop: true } : {}) });
 			continue;
 		}
 
